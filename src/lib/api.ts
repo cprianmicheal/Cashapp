@@ -6,6 +6,13 @@ export class ApiError extends Error {
   }
 }
 
+export function resolveApiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  const base = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return `${base}${normalizedPath}`;
+}
+
 export async function apiRequest<T>(
   path: string,
   options: {
@@ -22,24 +29,29 @@ export async function apiRequest<T>(
     headers['Authorization'] = `Bearer ${options.token}`;
   }
 
-  const response = await fetch(path, {
+  const response = await fetch(resolveApiUrl(path), {
     method: options.method || 'GET',
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   });
 
   let data: Record<string, unknown> = {};
-  try {
-    data = (await response.json()) as Record<string, unknown>;
-  } catch {
-    data = {};
+  const rawText = await response.text().catch(() => '');
+  if (rawText) {
+    try {
+      data = JSON.parse(rawText) as Record<string, unknown>;
+    } catch {
+      data = {};
+    }
   }
 
   if (!response.ok) {
     const message =
       typeof data.error === 'string' && data.error.length > 0
         ? data.error
-        : `Request failed (${response.status})`;
+        : response.status === 404
+          ? 'Login service endpoint not found (404). Please refresh the page or restart the app server.'
+          : `Request failed (${response.status})`;
     throw new ApiError(message, response.status);
   }
 
@@ -58,7 +70,8 @@ export function connectRealtimeSocket(
   const connect = () => {
     if (closedByCaller) return;
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const url = `${protocol}//${window.location.host}/ws`;
+    const base = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+    const url = `${protocol}//${window.location.host}${base}/ws`;
 
     ws = new WebSocket(url);
 

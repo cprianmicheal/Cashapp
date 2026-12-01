@@ -1,6 +1,7 @@
 import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import dotenv from 'dotenv';
@@ -40,8 +41,26 @@ import type { ClientUser, PayoutAccountType, RequestStatus } from './src/shared/
 import crypto from 'node:crypto';
 dotenv.config();
 
-const PORT = Number(process.env.PORT) || 3000;
-const AVATARS_DIR = path.resolve(process.cwd(), 'data', 'avatars');
+function resolveListenPort(): number {
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if ((arg === '--port' || arg === '-p') && args[i + 1]) {
+      const parsed = Number(args[i + 1]);
+      if (Number.isInteger(parsed) && parsed > 0 && parsed < 65536) return parsed;
+    } else if (arg.startsWith('--port=')) {
+      const parsed = Number(arg.slice('--port='.length));
+      if (Number.isInteger(parsed) && parsed > 0 && parsed < 65536) return parsed;
+    }
+  }
+  const envPort = Number(process.env.PORT);
+  if (Number.isInteger(envPort) && envPort > 0 && envPort < 65536) return envPort;
+  return 3000;
+}
+
+const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const PORT = resolveListenPort();
+const AVATARS_DIR = path.resolve(ROOT_DIR, 'data', 'avatars');
 fs.mkdirSync(AVATARS_DIR, { recursive: true });
 const app = express();
 
@@ -2211,16 +2230,29 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true });
 });
 
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: `API route not found: ${req.method} ${req.originalUrl}` });
+});
+
+app.get('/favicon.ico', (_req, res) => {
+  const distFavicon = path.join(ROOT_DIR, 'dist', 'favicon.ico');
+  if (fs.existsSync(distFavicon)) {
+    return res.sendFile(distFavicon);
+  }
+  return res.status(204).end();
+});
+
 async function startServer() {
   const server = http.createServer(app);
   attachWebSocketServer(server);
 
-  const distDir = path.resolve(process.cwd(), 'dist');
-  const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(distDir);
+  const distDir = path.resolve(ROOT_DIR, 'dist');
+  const isProd = process.env.NODE_ENV !== 'development' && fs.existsSync(distDir);
 
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
+      root: ROOT_DIR,
       server: { middlewareMode: true, hmr: false, ws: false, allowedHosts: true },
       appType: 'spa',
     });

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import type {
   AccountNoteRecord,
@@ -21,7 +22,8 @@ import type {
   WithdrawalRequestRecord,
 } from '../src/shared/types.ts';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DATA_DIR = path.resolve(ROOT_DIR, 'data');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
 const DB_PATH = path.join(DATA_DIR, 'cash.db');

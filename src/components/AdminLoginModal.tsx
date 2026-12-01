@@ -30,8 +30,11 @@ export function AdminLoginModal({ open, onClose, onAuthenticated }: AdminLoginMo
       .then((res) => {
         setConfigured(res.configured);
       })
-      .catch(() => {
+      .catch((err) => {
         setConfigured(true);
+        if (err instanceof ApiError && err.status === 404) {
+          setError(err.message);
+        }
       })
       .finally(() => setStatusLoading(false));
   }, [open]);
